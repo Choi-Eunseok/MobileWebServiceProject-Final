@@ -8,6 +8,7 @@
   3. [구역 편집] (관리자 계정만): 실시간 화면 위에서 꼭짓점 4개를 끌어 맞춘 뒤 [저장]
 """
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -26,6 +27,7 @@ from changedetection import DEFAULT_HOST, ChangeDetection, login  # noqa: E402
 WEIGHTS = ROOT / 'yolov5s.pt'
 SAVE_DIR = ROOT / 'runs' / 'edge_app'  # 게시한 이미지를 로컬에도 저장하는 위치
 CONF_THRES, IOU_THRES = 0.25, 0.45     # detect.py 기본값과 같음
+WARMUP_SECONDS = 1.5  # 웹캠은 켜진 직후 자동 노출이 맞춰질 때까지 어두운 프레임이 나오므로 이 시간 동안은 버린다
 
 
 class DetectWorker(QThread):
@@ -65,6 +67,10 @@ class DetectWorker(QThread):
         if not cap.isOpened():
             self.stopped.emit(f'카메라(소스 {self.source})를 열 수 없습니다.')
             return
+        if isinstance(self.source, int):  # 웹캠만 (영상 파일은 처음부터 밝기가 정상)
+            started = time.monotonic()
+            while self.running and time.monotonic() - started < WARMUP_SECONDS:
+                cap.read()
         self.log.emit(f'감지 시작 (소스 {self.source})')
 
         reason = ''
