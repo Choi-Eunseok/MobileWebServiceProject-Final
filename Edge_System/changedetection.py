@@ -1,5 +1,6 @@
 import os
 import cv2
+import time
 import pathlib
 import getpass
 import requests
@@ -44,8 +45,8 @@ class ChangeDetection:
     text = ''
 
     # --- F1 위험 구역 진입 판정 설정 ---
-    INTRUSION_MIN_FRAMES = 3   # 발 위치가 연속 몇 프레임 구역 안이어야 진입으로 판단할지 (한 프레임 오검출 무시)
-    ZONE_EXIT_FRAMES = 15      # 연속 몇 프레임 구역 밖이어야 진입 상태를 풀지 (검출이 잠깐 끊겨도 중복 게시 방지)
+    INTRUSION_MIN_SECONDS = 0.3  # 발 위치가 몇 초 동안 계속 구역 안이어야 진입으로 판단할지 (순간 오검출 무시)
+    ZONE_EXIT_SECONDS = 1.5      # 몇 초 동안 계속 구역 밖이어야 진입 상태를 풀지 (검출이 잠깐 끊겨도 중복 게시 방지)
     DEFAULT_QUAD = [[0.3, 0.55], [0.7, 0.55], [0.85, 0.95], [0.15, 0.95]]  # 처음 지정할 때 보여줄 사각형
 
     def __init__(self, names, session=None, log=print):
@@ -61,8 +62,7 @@ class ChangeDetection:
         # F1 위험 구역 상태
         self.zone = []             # 꼭짓점 [[x, y], ...] (이미지 크기에 대한 비율 0~1)
         self.zone_alerted = False  # 진입 게시를 이미 보냈는지 (구역을 벗어나야 다시 게시)
-        self.in_frames = 0
-        self.out_frames = 0
+        self.zone_changed_since = None  # 진입 여부가 zone_alerted 와 달라지기 시작한 시각
         self.paused = False        # 관리자가 구역을 편집하는 동안 판정을 멈춘다
         self.load_zone()
 
@@ -112,7 +112,7 @@ class ChangeDetection:
             return f'저장 실패 ({res.status_code}): {res.text}'
         self.zone = res.json()['points']
         self.zone_alerted = False
-        self.in_frames = self.out_frames = 0
+        self.zone_changed_since = None
         self.log(f'[zone] 위험 구역 저장: {self.zone}')
         return None
 
@@ -137,6 +137,7 @@ class ChangeDetection:
         image: 화면에 그릴 프레임 (구역과 발 위치를 그려서 게시 이미지에도 남긴다)
         """
         if self.paused or len(self.zone) != 4:
+            self.zone_changed_since = None  # 멈춘 동안의 시간이 진입 시간에 더해지지 않도록
             return  # 편집 중이거나 구역이 지정되지 않으면 판정하지 않음
 
         h, w = image.shape[:2]
@@ -146,15 +147,17 @@ class ChangeDetection:
         feet_in = [cv2.pointPolygonTest(polygon, foot, False) >= 0 for foot in feet]
         inside = sum(feet_in)
 
-        if inside:
-            self.in_frames += 1
-            self.out_frames = 0
-        else:
-            self.out_frames += 1
-            self.in_frames = 0
-
-        if self.zone_alerted and self.out_frames >= self.ZONE_EXIT_FRAMES:
+        # 진입/이탈 상태가 일정 시간 계속되어야 인정 (프레임 속도와 무관)
+        now = time.monotonic()
+        if bool(inside) == self.zone_alerted:
+            self.zone_changed_since = None
+        elif self.zone_changed_since is None:
+            self.zone_changed_since = now
+        need = self.INTRUSION_MIN_SECONDS if inside else self.ZONE_EXIT_SECONDS
+        changed = self.zone_changed_since is not None and now - self.zone_changed_since >= need
+        if changed and not inside:
             self.zone_alerted = False
+            self.zone_changed_since = None
 
         # 진입 상태면 빨간색, 아니면 노란색으로 구역 표시 (반투명 채우기 + 빗금 + 테두리)
         color = (0, 0, 255) if inside else (0, 255, 255)
@@ -171,8 +174,9 @@ class ChangeDetection:
             cv2.circle(image, foot, 8, (255, 255, 255), -1)
             cv2.circle(image, foot, 6, (0, 0, 255) if is_in else (0, 255, 0), -1)
 
-        if not self.zone_alerted and self.in_frames >= self.INTRUSION_MIN_FRAMES:
+        if changed and inside:
             self.zone_alerted = True
+            self.zone_changed_since = None
             self.log(f'[zone] 위험 구역 진입: {inside}명')
             self.send(save_dir, image, '위험 구역 진입',
                       f'위험 구역 안에 사람 {inside}명이 감지되었습니다.', kind='intrusion')
