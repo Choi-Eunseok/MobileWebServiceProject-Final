@@ -220,3 +220,5 @@ __marimo__/
 .streamlit/secrets.toml
 
 *sdk*.json
+# 업로드된 게시물 이미지 (Django MEDIA_ROOT)
+media/blog_image/
