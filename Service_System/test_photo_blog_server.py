@@ -13,6 +13,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import User
 from PIL import Image
 from blog.models import Post
+from rest_framework.authtoken.models import Token
 
 # 임시 DB / 임시 미디어 폴더 사용 (실제 db.sqlite3, media 는 건드리지 않음)
 settings.MEDIA_ROOT = tempfile.mkdtemp()
@@ -35,27 +36,30 @@ def image():
 
 c = Client()
 user = User.objects.create_user("tester", password="pw12345!")
+api = Client(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=user).key)  # 로그인(토큰)한 클라이언트
 
 # --- 웹 페이지 ---
 check("GET /", c.get("/").status_code, 200)
 check("GET /js_test/", c.get("/js_test/").status_code, 200)
-check("GET /post/new/", c.get("/post/new/").status_code, 200)
+check("GET /post/new/ (로그인 전)", c.get("/post/new/").status_code, 302)
 check("GET /post/999/ (없는 글)", c.get("/post/999/").status_code, 404)
 
 # --- REST API ---
 check("GET /api_root/", c.get("/api_root/").status_code, 200)
 check("GET Post 목록 (비어있음)", c.get("/api_root/Post/").json(), [])
-r = c.post("/api_root/Post/", {"author": user.pk, "title": "t1", "text": "x", "image": image()})
+check("POST Post (로그인 전)", c.post("/api_root/Post/", {"author": user.pk, "title": "t0", "text": "x"}, content_type="application/json").status_code, 401)
+check("GET Post 목록 (잘못된 토큰)", Client(HTTP_AUTHORIZATION="Token bad").get("/api_root/Post/").status_code, 401)
+r = api.post("/api_root/Post/", {"author": user.pk, "title": "t1", "text": "x", "image": image()})
 check("POST Post (이미지 포함)", r.status_code, 201)
-r = c.post("/api_root/Post/", {"author": user.pk, "title": "t2", "text": "x"}, content_type="application/json")
+r = api.post("/api_root/Post/", {"author": user.pk, "title": "t2", "text": "x"}, content_type="application/json")
 check("POST Post (이미지 없음)", r.status_code, 201)
 pk = Post.objects.get(title="t2").pk
-check("POST Post (필드 누락)", c.post("/api_root/Post/", {"title": "t"}, content_type="application/json").status_code, 400)
+check("POST Post (필드 누락)", api.post("/api_root/Post/", {"title": "t"}, content_type="application/json").status_code, 400)
 check("GET Post 목록", len(c.get("/api_root/Post/").json()), 2)
 check("GET Post 상세", c.get("/api_root/Post/%d/" % pk).json()["title"], "t2")
-check("PUT Post", c.put("/api_root/Post/%d/" % pk, {"author": user.pk, "title": "new", "text": "y"}, content_type="application/json").status_code, 200)
-check("PATCH Post", c.patch("/api_root/Post/%d/" % pk, {"title": "p"}, content_type="application/json").json()["title"], "p")
-check("DELETE Post", c.delete("/api_root/Post/%d/" % pk).status_code, 204)
+check("PUT Post", api.put("/api_root/Post/%d/" % pk, {"author": user.pk, "title": "new", "text": "y"}, content_type="application/json").status_code, 200)
+check("PATCH Post", api.patch("/api_root/Post/%d/" % pk, {"title": "p"}, content_type="application/json").json()["title"], "p")
+check("DELETE Post", api.delete("/api_root/Post/%d/" % pk).status_code, 204)
 check("GET 삭제된 Post", c.get("/api_root/Post/%d/" % pk).status_code, 404)
 
 # --- 글 작성/수정 (로그인 필요) ---

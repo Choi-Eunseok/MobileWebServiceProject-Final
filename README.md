@@ -62,7 +62,7 @@ PythonAnywhere에서도 서버의 `Service_System/.env`에 같은 형식으로 �
 | `/` | 게시물 목록 (웹) |
 | `/admin/` | 관리자 |
 | `/api-token-auth/` | POST `username`, `password` → `token`, `user_id`, `username`, `is_staff` |
-| `/api_root/Post/` | 게시물 목록 조회(GET), 게시(POST), 헤더 `Authorization: Token <token>` |
+| `/api_root/Post/` | 게시물 목록·상세 조회(GET, 로그인 불필요), 게시·수정·삭제(POST/PUT/PATCH/DELETE, 헤더 `Authorization: Token <token>` 필요) |
 | `/api/danger-zone/` | 위험 구역 조회(GET, 로그인), 저장(PUT, 관리자 `is_staff`) |
 
 ### 2. Edge System (YOLOv5)

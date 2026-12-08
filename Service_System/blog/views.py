@@ -1,9 +1,10 @@
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
 from .models import DangerZone, Post
 from .forms import PostForm
 from rest_framework import permissions, viewsets
-from rest_framework.authentication import TokenAuthentication
+from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.response import Response
@@ -22,8 +23,11 @@ class LoginToken(ObtainAuthToken):
                          'is_staff': user.is_staff})
 
 class blogImage(viewsets.ModelViewSet):
+    """게시물 API: 목록·상세 조회는 누구나, 추가·수정·삭제는 로그인(토큰)한 사용자만"""
     queryset = Post.objects.order_by('-pk')  # 최신 게시물이 위로 (앱 목록이 이 순서를 그대로 씀)
     serializer_class = PostSerializer
+    authentication_classes = [TokenAuthentication, SessionAuthentication]  # Edge·앱은 토큰, 웹 브라우저는 세션
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
 def post_list(request):
     posts = Post.objects.filter(
@@ -35,6 +39,7 @@ def post_detail(request, pk):
     post = get_object_or_404(Post, pk=pk)
     return render(request, 'blog/post_detail.html', {'post': post})
 
+@login_required
 def post_new(request):
     if request.method == "POST":
         form = PostForm(request.POST)
@@ -48,6 +53,7 @@ def post_new(request):
         form = PostForm()
     return render(request, 'blog/post_edit.html', {'form': form})
 
+@login_required
 def post_edit(request, pk):
     post = get_object_or_404(Post, pk=pk)
     if request.method == "POST":

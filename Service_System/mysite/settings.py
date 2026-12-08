@@ -134,6 +134,9 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# 웹에서 글쓰기·수정은 로그인 필요 (@login_required), 로그인 화면은 관리자 로그인 화면을 사용
+LOGIN_URL = 'admin:login'
+
 REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         # 'rest_framework.permissions.IsAdminUser',
