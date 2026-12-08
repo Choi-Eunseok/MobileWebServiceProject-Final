@@ -1,1 +1,7 @@
-https://github.com/Choi-Eunseok/MobileWebServiceProject-Final
+서비스 URL: https://eunseokchoi.pythonanywhere.com
+소스코드 git 주소: https://github.com/Choi-Eunseok/MobileWebServiceProject-Final
+
+조회용 계정
+ID: viewer5655
+PW: 8pJ3RtwpyVFvwwE
+※ 웹 블로그는 로그인 없이 조회 가능, 위 계정은 Android 앱 로그인용(조회 전용)
