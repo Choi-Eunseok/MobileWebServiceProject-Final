@@ -31,18 +31,19 @@ def _get_app():
     return _app
 
 
-def send_new_post_notification(post):
-    """새 게시물 알림을 FCM 토픽(settings.FCM_TOPIC)으로 전송한다.
+def send_alert_notification(post):
+    """위험 게시물 알림을 FCM 토픽(settings.FCM_TOPIC)으로 전송한다. 제목은 게시물 종류(위험 구역 진입 / 카메라 이동).
 
     네트워크 호출이 응답을 늦추지 않도록 백그라운드 스레드에서 보낸다.
     """
     if not getattr(settings, 'FCM_ENABLED', True):
         return
 
-    title = '새 게시물이 등록되었습니다'
-    body = post.title or '(제목 없음)'
+    title = f'⚠ {post.get_kind_display()}'
+    body = post.text or post.title or '(내용 없음)'
     data = {
-        'type': 'new_post',
+        'type': 'danger_alert',
+        'kind': post.kind,
         'post_id': str(post.pk),
         'title': post.title or '',
         'author': getattr(post.author, 'username', ''),
@@ -60,7 +61,7 @@ def send_new_post_notification(post):
                 data=data,
                 android=messaging.AndroidConfig(
                     priority='high',
-                    notification=messaging.AndroidNotification(channel_id='new_post'),
+                    notification=messaging.AndroidNotification(channel_id='danger_alert'),
                 ),
             )
             message_id = messaging.send(message, app=app)

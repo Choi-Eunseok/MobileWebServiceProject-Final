@@ -11,6 +11,7 @@ class Post(models.Model):
         (KIND_INTRUSION, '위험 구역 진입'),
         (KIND_CAMERA_MOVED, '카메라 이동'),
     ]
+    ALERT_KINDS = (KIND_INTRUSION, KIND_CAMERA_MOVED)  # F3: 이 종류만 푸시 알림을 보낸다
 
     author = models.ForeignKey('auth.User', on_delete=models.CASCADE)
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_DETECT)
