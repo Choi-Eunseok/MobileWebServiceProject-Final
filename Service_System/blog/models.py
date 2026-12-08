@@ -2,12 +2,14 @@ from django.db import models
 from django.utils import timezone
 
 class Post(models.Model):
-    # 게시물 종류: 기존 객체 변화 감지 / 위험 구역 진입(F1)
+    # 게시물 종류: 기존 객체 변화 감지 / 위험 구역 진입(F1) / 카메라 이동(F2)
     KIND_DETECT = 'detect'
     KIND_INTRUSION = 'intrusion'
+    KIND_CAMERA_MOVED = 'camera_moved'
     KIND_CHOICES = [
         (KIND_DETECT, '객체 감지'),
         (KIND_INTRUSION, '위험 구역 진입'),
+        (KIND_CAMERA_MOVED, '카메라 이동'),
     ]
 
     author = models.ForeignKey('auth.User', on_delete=models.CASCADE)
