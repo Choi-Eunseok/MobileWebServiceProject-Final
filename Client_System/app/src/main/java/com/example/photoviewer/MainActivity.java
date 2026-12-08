@@ -54,7 +54,7 @@ public class MainActivity extends AppCompatActivity {
     TextView textView;
     // 로컬 테스트: 에뮬레이터에서 10.0.2.2 는 PC 의 127.0.0.1 (python manage.py runserver 기본 포트 8000)
     // 배포 서버: "http://eunseokchoi.pythonanywhere.com"
-    String site_url = "http://10.0.2.2:8000";
+    String site_url = "http://eunseokchoi.pythonanywhere.com";
     JSONObject post_json;
     String imageUrl = null;
     Bitmap bmImg = null;
