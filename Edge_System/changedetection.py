@@ -49,6 +49,12 @@ class ChangeDetection:
     ZONE_EXIT_SECONDS = 1.5      # 몇 초 동안 계속 구역 밖이어야 진입 상태를 풀지 (검출이 잠깐 끊겨도 중복 게시 방지)
     DEFAULT_QUAD = [[0.3, 0.55], [0.7, 0.55], [0.85, 0.95], [0.15, 0.95]]  # 처음 지정할 때 보여줄 사각형
 
+    # --- F2 카메라 이동 감지 설정 ---
+    MOVE_SHIFT = 0.05        # 화면 모서리가 화면 폭의 5% 이상 어긋나면 이동으로 본다
+    MOVE_MIN_MATCHES = 15    # 기준 화면과 맞는 특징점이 이보다 적으면 (가려짐, 전혀 다른 곳을 봄) 이동으로 본다
+    MOVE_MIN_SECONDS = 0.5   # 몇 초 동안 계속 이동 상태여야 게시할지 (사람이 잠깐 가리는 것 무시, 프레임 속도와 무관)
+    FEATURE_WIDTH = 320      # 특징점을 찾을 때 줄일 폭 (프레임마다 계산하므로 속도 우선)
+
     def __init__(self, names, session=None, log=print):
         """session: login() 결과 (없으면 터미널에서 로그인), log: 메시지를 출력할 함수 (GUI 는 로그 창으로 보냄)"""
         self.result_prev = [0 for i in range(len(names))]
@@ -65,6 +71,11 @@ class ChangeDetection:
         self.zone_changed_since = None  # 진입 여부가 zone_alerted 와 달라지기 시작한 시각
         self.paused = False        # 관리자가 구역을 편집하는 동안 판정을 멈춘다
         self.load_zone()
+
+        # F2 카메라 이동 상태
+        self.orb = cv2.ORB_create(500)
+        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+        self.reset_camera()
 
     def add(self, names, detected_current, save_dir, image):
         self.title = ''
@@ -113,6 +124,7 @@ class ChangeDetection:
         self.zone = res.json()['points']
         self.zone_alerted = False
         self.zone_changed_since = None
+        self.reset_camera()  # 지금 화면에 맞춰 구역을 정했으므로 지금 화면을 새 기준으로 삼는다
         self.log(f'[zone] 위험 구역 저장: {self.zone}')
         return None
 
@@ -136,9 +148,9 @@ class ChangeDetection:
         persons: 사람 박스 목록 [[x1, y1, x2, y2], ...] (image 픽셀 좌표)
         image: 화면에 그릴 프레임 (구역과 발 위치를 그려서 게시 이미지에도 남긴다)
         """
-        if self.paused or len(self.zone) != 4:
+        if self.paused or self.camera_moved or len(self.zone) != 4:
             self.zone_changed_since = None  # 멈춘 동안의 시간이 진입 시간에 더해지지 않도록
-            return  # 편집 중이거나 구역이 지정되지 않으면 판정하지 않음
+            return  # 편집 중, 카메라가 움직여 구역이 바닥과 어긋남, 구역 미지정이면 판정하지 않음
 
         h, w = image.shape[:2]
         polygon = np.array([[x * w, y * h] for x, y in self.zone], dtype=np.int32)
@@ -180,6 +192,85 @@ class ChangeDetection:
             self.log(f'[zone] 위험 구역 진입: {inside}명')
             self.send(save_dir, image, '위험 구역 진입',
                       f'위험 구역 안에 사람 {inside}명이 감지되었습니다.', kind='intrusion')
+
+    # ---------- F2 카메라 이동 감지 ----------
+
+    def reset_camera(self):
+        """F2: 다음 프레임을 기준 화면으로 다시 잡는다 (시작할 때, 위험 구역을 저장할 때)."""
+        self.reference = None      # 기준 화면의 (특징점, 기술자)
+        self.reference_since = None  # 기준 화면 후보를 고른 시각 (화면이 안정되어야 확정)
+        self.reference_ready = False
+        self.camera_moved = False  # 이동 게시를 이미 보냈는지 (원래 자리로 돌아와야 다시 게시)
+        self.changed_since = None  # 화면 상태(이동/제자리)가 camera_moved 와 달라지기 시작한 시각
+
+    def features(self, image):
+        h, w = image.shape[:2]
+        scale = self.FEATURE_WIDTH / w
+        self.feature_height = int(h * scale)
+        gray = cv2.cvtColor(cv2.resize(image, (self.FEATURE_WIDTH, self.feature_height)), cv2.COLOR_BGR2GRAY)
+        return self.orb.detectAndCompute(gray, None)
+
+    def camera_shift(self, keypoints, descriptors):
+        """기준 화면 대비 화면 모서리가 가장 많이 움직인 거리 (화면 폭에 대한 비율). 맞는 점이 부족하면 None."""
+        ref_kp, ref_des = self.reference
+        if descriptors is None or len(keypoints) < self.MOVE_MIN_MATCHES:
+            return None
+        matches = self.matcher.match(ref_des, descriptors)
+        if len(matches) < self.MOVE_MIN_MATCHES:
+            return None
+        src = np.float32([ref_kp[m.queryIdx].pt for m in matches])
+        dst = np.float32([keypoints[m.trainIdx].pt for m in matches])
+        # 이동+회전+확대만 허용하는 변환을 RANSAC 으로 구함 (움직이는 사람 위의 점은 이상치로 빠짐)
+        M, inliers = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=3)
+        if M is None or inliers.sum() < self.MOVE_MIN_MATCHES:
+            return None
+        w, h = self.FEATURE_WIDTH, self.feature_height
+        corners = np.array([[0, 0, 1], [w, 0, 1], [w, h, 1], [0, h, 1]], dtype=np.float64)
+        moved = corners @ M.T - corners[:, :2]  # 네 모서리가 각각 움직인 거리 (회전도 잡힘)
+        return float(np.linalg.norm(moved, axis=1).max()) / w
+
+    def check_camera(self, save_dir, image):
+        """F2: 기준 화면과 특징점을 맞춰 보고, 카메라가 움직였으면 '카메라 이동' 게시물을 보낸다.
+
+        image: 박스를 그리기 전의 원본 프레임 (그려진 박스가 특징점으로 잡히지 않도록)
+        """
+        if self.paused:
+            self.changed_since = None
+            return
+        keypoints, descriptors = self.features(image)
+        now = time.monotonic()
+        shift = self.camera_shift(keypoints, descriptors) if self.reference else None
+        moved = shift is None or shift >= self.MOVE_SHIFT
+
+        if not self.reference_ready:
+            # 웹캠은 켜진 직후 자동 노출로 밝기가 계속 바뀌므로, 화면이 MOVE_MIN_SECONDS 동안
+            # 후보와 계속 맞을 때 기준 화면으로 확정한다. 화면이 아직 바뀌는 중이면 지금 프레임을 새 후보로 삼는다.
+            if moved:
+                enough = descriptors is not None and len(keypoints) >= self.MOVE_MIN_MATCHES * 2
+                self.reference = (keypoints, descriptors) if enough else None
+                self.reference_since = now
+            elif now - self.reference_since >= self.MOVE_MIN_SECONDS:
+                self.reference_ready = True
+                self.log(f'[camera] 기준 화면 지정 (특징점 {len(self.reference[0])}개)')
+            return
+
+        if moved == self.camera_moved:
+            self.changed_since = None
+            return
+        if self.changed_since is None:
+            self.changed_since = now
+        if now - self.changed_since < self.MOVE_MIN_SECONDS:
+            return  # 상태가 바뀐 채로 MOVE_MIN_SECONDS 가 지나야 인정
+
+        self.camera_moved = moved
+        self.changed_since = None
+        if moved:
+            reason = '기준 화면과 맞는 특징점 부족' if shift is None else f'화면 {shift * 100:.1f}% 이동'
+            self.log(f'[camera] 카메라 이동 감지: {reason} → 위험 구역 판정 중지')
+            self.send(save_dir, image, '카메라 이동',
+                      f'카메라가 움직였습니다 ({reason}). 위험 구역을 다시 지정해야 합니다.', kind='camera_moved')
+        else:
+            self.log('[camera] 카메라가 원래 위치로 돌아옴 → 위험 구역 판정 재개')
 
     def send(self, save_dir, image, title, text, kind='detect'):
         now = datetime.now()

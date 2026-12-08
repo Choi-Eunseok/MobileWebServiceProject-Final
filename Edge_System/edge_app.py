@@ -1,11 +1,13 @@
-"""F1 위험 구역 침입 감지 Edge 프로그램 (PySide6 GUI)
+"""위험 구역 침입 감지 Edge 프로그램 (PySide6 GUI): F1 위험 구역 진입, F2 카메라 이동 감지
 
 실행: python edge_app.py
   1. 로그인 화면에서 서버 주소, 아이디, 비밀번호 입력 (토큰은 메모리에만 두고 종료하면 버림)
   2. [감지 시작]: 웹캠 실시간 화면에서 YOLOv5 로 사람을 검출하고
      - 새 객체가 나타나면 게시 (기존 change detection, ChangeDetection.add)
      - 발 위치가 위험 구역 안에 들어오면 '위험 구역 진입' 게시 (ChangeDetection.check_zone)
+     - 카메라가 기준 화면에서 움직이면 '카메라 이동' 게시, 구역 판정 중지 (ChangeDetection.check_camera)
   3. [구역 편집] (관리자 계정만): 실시간 화면 위에서 꼭짓점 4개를 끌어 맞춘 뒤 [저장]
+     저장하면 그때 화면이 카메라 이동 감지의 새 기준 화면이 된다
 """
 import sys
 import time
@@ -79,6 +81,8 @@ class DetectWorker(QThread):
             if not ok:
                 reason = '카메라에서 영상을 받을 수 없습니다.'
                 break
+
+            self.cd.check_camera(SAVE_DIR, im0)  # F2: 카메라 이동 감지 (박스를 그리기 전 원본으로 비교)
 
             # 전처리 → 검출 (detect.py 와 같은 순서)
             im = letterbox(im0, imgsz, stride=stride, auto=pt)[0]
