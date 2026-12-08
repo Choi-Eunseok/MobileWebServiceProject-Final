@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.http import HttpResponseForbidden
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
 from .models import DangerZone, Post
@@ -22,12 +23,21 @@ class LoginToken(ObtainAuthToken):
         return Response({'token': token.key, 'user_id': user.pk, 'username': user.username,
                          'is_staff': user.is_staff})
 
+class IsStaffWriteOrReadOnly(permissions.BasePermission):
+    """게시물 권한: 조회는 누구나, 추가·수정·삭제는 관리자(staff)만 (Edge 계정은 staff, 조회용 계정은 조회만)"""
+    def has_permission(self, request, view):
+        return request.method in permissions.SAFE_METHODS or bool(request.user and request.user.is_staff)
+
+
+STAFF_ONLY_MESSAGE = '관리자 계정만 글을 작성·수정할 수 있습니다. (조회용 계정은 조회만 가능)'
+
+
 class blogImage(viewsets.ModelViewSet):
-    """게시물 API: 목록·상세 조회는 누구나, 추가·수정·삭제는 로그인(토큰)한 사용자만"""
+    """게시물 API: 목록·상세 조회는 누구나, 추가·수정·삭제는 staff만"""
     queryset = Post.objects.order_by('-pk')  # 최신 게시물이 위로 (앱 목록이 이 순서를 그대로 씀)
     serializer_class = PostSerializer
     authentication_classes = [TokenAuthentication, SessionAuthentication]  # Edge·앱은 토큰, 웹 브라우저는 세션
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsStaffWriteOrReadOnly]
 
 def post_list(request):
     posts = Post.objects.filter(
@@ -41,6 +51,8 @@ def post_detail(request, pk):
 
 @login_required
 def post_new(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden(STAFF_ONLY_MESSAGE)
     if request.method == "POST":
         form = PostForm(request.POST)
         if form.is_valid():
@@ -55,6 +67,8 @@ def post_new(request):
 
 @login_required
 def post_edit(request, pk):
+    if not request.user.is_staff:
+        return HttpResponseForbidden(STAFF_ONLY_MESSAGE)
     post = get_object_or_404(Post, pk=pk)
     if request.method == "POST":
         form = PostForm(request.POST, instance=post)

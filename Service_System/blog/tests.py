@@ -81,3 +81,46 @@ class AlertPushTest(TestCase):
             post.text = '수정'
             post.save()
         self.assertEqual(send.call_count, 1)
+
+
+
+@override_settings(FCM_ENABLED=False)
+class PostPermissionTest(TestCase):
+    """조회용 계정(일반 사용자): 조회만 가능, 작성·수정·삭제는 staff(Edge 계정)만"""
+
+    def setUp(self):
+        self.edge = User.objects.create_user('edge', password='pw', is_staff=True)
+        self.viewer = User.objects.create_user('viewer', password='pw')
+        self.post = Post.objects.create(author=self.edge, title='t', text='x')
+        self.url = f'/api_root/Post/{self.post.pk}/'
+        self.api = APIClient()
+
+    def auth(self, user):
+        self.api.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.get_or_create(user=user)[0].key)
+
+    def test_viewer_api_read_only(self):
+        self.auth(self.viewer)
+        self.assertEqual(self.api.get('/api_root/Post/').status_code, 200)
+        self.assertEqual(self.api.get(self.url).status_code, 200)
+        self.assertEqual(self.api.post('/api_root/Post/',
+                                       {'author': self.viewer.pk, 'title': 'v', 'text': 'v'}).status_code, 403)
+        self.assertEqual(self.api.patch(self.url, {'title': 'hack'}).status_code, 403)
+        self.assertEqual(self.api.delete(self.url).status_code, 403)
+        self.assertEqual(Post.objects.count(), 1)
+        self.assertEqual(Post.objects.get().title, 't')
+
+    def test_staff_api_can_write(self):
+        self.auth(self.edge)
+        res = self.api.post('/api_root/Post/', {'author': self.edge.pk, 'title': 'e', 'text': 'e'})
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(self.api.patch(self.url, {'title': 'mine'}).status_code, 200)
+        self.assertEqual(self.api.delete(self.url).status_code, 204)
+
+    def test_web_write_forbidden_for_viewer(self):
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get('/post/new/').status_code, 403)
+        self.assertEqual(self.client.post('/post/new/', {'title': 'v', 'text': 'v'}).status_code, 403)
+        self.assertEqual(self.client.post(f'/post/{self.post.pk}/edit/', {'title': 'h', 'text': 'h'}).status_code, 403)
+        self.assertEqual(Post.objects.count(), 1)
+        self.client.force_login(self.edge)
+        self.assertEqual(self.client.get('/post/new/').status_code, 200)
