@@ -13,7 +13,7 @@ Mobile/WebService Project FinalTerm
 | `Service_System/` | Django 이미지 블로그, 토큰 로그인, REST API, FCM 푸시 알림 | Python 3.12, PythonAnywhere |
 | `Client_System/` | Android 앱 (게시물 목록·상세, 로그인, 푸시 수신) | Android Studio, minSdk 29 |
 
-데이터 흐름: Edge(웹캠) → HTTP POST `/api_root/Post/` → Service(Django) → HTTP GET `/api_root/Post/` → Client(Android), 새 게시물이 생기면 Service → FCM(토픽 `new_post`) → Client
+데이터 흐름: Edge(웹캠) → HTTP POST `/api_root/Post/` → Service(Django) → HTTP GET `/api_root/Post/` → Client(Android), 위험 게시물(위험 구역 진입, 카메라 이동)이 생기면 Service → FCM(토픽 `danger_alert`) → Client
 
 ## 환경변수
 

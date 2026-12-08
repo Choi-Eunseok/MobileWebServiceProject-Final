@@ -19,30 +19,30 @@ import com.google.firebase.messaging.RemoteMessage;
 
 import java.util.Map;
 
-// 게시물 등록 푸시 알림 수신 (FCM)
-//  - 서버는 새 게시물이 생기면 토픽(TOPIC_NEW_POST)으로 알림을 보낸다.
+// 위험 알림 수신 (FCM)
+//  - 서버는 위험 게시물(위험 구역 진입, 카메라 이동)이 생길 때만 토픽(TOPIC_DANGER_ALERT)으로 알림을 보낸다 (F3).
 //  - 앱이 백그라운드일 때는 시스템이 알림을 직접 표시하고,
 //    앱이 화면에 떠 있을 때는 onMessageReceived 에서 직접 알림을 띄운다.
 public class PushMessagingService extends FirebaseMessagingService {
     private static final String TAG = "PushMessaging";
 
-    public static final String TOPIC_NEW_POST = "new_post";      // 서버 settings.FCM_TOPIC 과 동일
-    public static final String CHANNEL_NEW_POST = "new_post";    // 서버 AndroidNotification.channel_id 와 동일
+    public static final String TOPIC_DANGER_ALERT = "danger_alert";  // 서버 settings.FCM_TOPIC 과 동일
+    public static final String CHANNEL_DANGER_ALERT = "danger_alert";  // 서버 AndroidNotification.channel_id 와 동일
     public static final String EXTRA_POST_ID = "post_id";
     public static final String EXTRA_POST_TITLE = "title";      // 서버 data 의 title 키와 동일
 
     // 알림 채널 생성 (앱 시작 시 호출, 이미 있으면 무시됨)
     public static void createChannel(Context context) {
         NotificationChannel channel = new NotificationChannel(
-                CHANNEL_NEW_POST, "새 게시물 알림", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("새 게시물이 등록되면 알려줍니다.");
+                CHANNEL_DANGER_ALERT, "위험 알림", NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("위험 구역 진입, 카메라 이동이 감지되면 알려줍니다.");
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
         Map<String, String> data = message.getData();
-        String title = "새 게시물이 등록되었습니다";
+        String title = "위험 알림";
         String body = data.getOrDefault("title", "");
         if (message.getNotification() != null) {
             if (message.getNotification().getTitle() != null) title = message.getNotification().getTitle();
@@ -74,7 +74,7 @@ public class PushMessagingService extends FirebaseMessagingService {
         PendingIntent pendingIntent = PendingIntent.getActivity(this, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_NEW_POST)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_DANGER_ALERT)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(body)

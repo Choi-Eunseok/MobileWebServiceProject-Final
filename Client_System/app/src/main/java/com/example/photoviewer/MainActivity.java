@@ -99,7 +99,7 @@ public class MainActivity extends AppCompatActivity {
             new ActivityResultContracts.RequestPermission(), granted -> {
                 if (!granted) {
                     Toast.makeText(getApplicationContext(),
-                            "알림 권한이 없어 새 게시물 알림을 받을 수 없습니다.", Toast.LENGTH_LONG).show();
+                            "알림 권한이 없어 위험 알림을 받을 수 없습니다.", Toast.LENGTH_LONG).show();
                 }
             });
 
@@ -150,7 +150,7 @@ public class MainActivity extends AppCompatActivity {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
 
-        FirebaseMessaging.getInstance().subscribeToTopic(PushMessagingService.TOPIC_NEW_POST)
+        FirebaseMessaging.getInstance().subscribeToTopic(PushMessagingService.TOPIC_DANGER_ALERT)
                 .addOnCompleteListener(task ->
                         Log.d("PushMessaging", "토픽 구독 " + (task.isSuccessful() ? "성공" : "실패")));
     }
