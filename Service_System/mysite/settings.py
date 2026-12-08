@@ -14,9 +14,14 @@ import os
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Service_System/.env 를 읽어 환경변수로 등록한다 (.env 는 git 에 올리지 않음, 형식은 .env.example 참고)
+# runserver, manage.py 명령, PythonAnywhere 웹 서버(WSGI) 모두 이 settings.py 를 거치므로 한 곳에서 처리된다.
+load_dotenv(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
@@ -145,7 +150,7 @@ MEDIA_ROOT = BASE_DIR / "media/"
 FCM_CREDENTIALS = os.environ.get('FCM_CREDENTIALS') or next(
     iter(sorted(BASE_DIR.glob('*firebase-adminsdk*.json'))), None)
 FCM_TOPIC = 'new_post'  # 모바일 클라이언트가 구독하는 토픽
-FCM_ENABLED = os.environ.get('FCM_ENABLED', '1') == '1'
+FCM_ENABLED = (os.environ.get('FCM_ENABLED') or '1') == '1'  # .env 에서 값을 비워 두면 기본값 1
 
 LOGGING = {
     'version': 1,

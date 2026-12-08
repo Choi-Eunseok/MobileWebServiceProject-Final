@@ -12,4 +12,4 @@ urlpatterns = [
     path('post/<int:pk>/edit/', views.post_edit, name='post_edit'),
     path('js_test/', views.js_test, name='js_test'),
     path('api_root/', include(router.urls)),
-]
+    path('api/danger-zone/', views.DangerZoneAPI.as_view(), name='danger_zone_api'),]

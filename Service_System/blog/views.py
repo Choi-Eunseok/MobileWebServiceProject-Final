@@ -1,21 +1,25 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
-from .models import Post
+from .models import DangerZone, Post
 from .forms import PostForm
-from rest_framework import viewsets
+from rest_framework import permissions, viewsets
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.response import Response
-from .serializers import PostSerializer
+from rest_framework.views import APIView
+from .serializers import DangerZoneSerializer, PostSerializer
 
 class LoginToken(ObtainAuthToken):
-    """로그인: 토큰과 함께 user_id, username 반환 (클라이언트가 Post.author 지정에 사용)"""
+    """로그인: 토큰과 함께 user_id, username 반환 (클라이언트가 Post.author 지정에 사용)
+    is_staff: Edge GUI 가 위험 구역 편집 버튼을 켤지 정하는 데 사용 (F1)"""
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data['user']
         token, _ = Token.objects.get_or_create(user=user)
-        return Response({'token': token.key, 'user_id': user.pk, 'username': user.username})
+        return Response({'token': token.key, 'user_id': user.pk, 'username': user.username,
+                         'is_staff': user.is_staff})
 
 class blogImage(viewsets.ModelViewSet):
     queryset = Post.objects.all()
@@ -60,3 +64,26 @@ def post_edit(request, pk):
 
 def js_test(request):
     return render(request, 'blog/js_test.html', {})
+
+
+class IsStaffOrReadOnly(permissions.BasePermission):
+    """조회는 로그인한 사용자, 수정은 관리자(staff)만"""
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+        return request.method in permissions.SAFE_METHODS or request.user.is_staff
+
+
+class DangerZoneAPI(APIView):
+    """F1 위험 구역 API: Edge 가 시작할 때 GET 으로 받아가고, 관리자가 Edge GUI 에서 지정한 구역을 PUT 으로 저장한다."""
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsStaffOrReadOnly]
+
+    def get(self, request):
+        return Response(DangerZoneSerializer(DangerZone.get_solo()).data)
+
+    def put(self, request):
+        serializer = DangerZoneSerializer(DangerZone.get_solo(), data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
