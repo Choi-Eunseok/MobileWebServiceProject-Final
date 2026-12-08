@@ -137,7 +137,10 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setupPushNotification();
-        handlePushIntent(getIntent());
+        handlePushIntent(getIntent());   // 알림을 눌러 켜졌으면 여기서 목록을 받음
+        if (!getToken().isEmpty() && taskDownload == null) {
+            onClickDownload(null);   // 로그인되어 있으면 첫 화면에서 바로 목록을 받음 (로그인 전이면 로그인 후 받음)
+        }
     }
 
     // 게시물 등록 푸시 알림 준비 : 채널 생성 → 권한 요청 → 토픽 구독
