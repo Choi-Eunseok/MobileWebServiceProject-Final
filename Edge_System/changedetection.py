@@ -14,6 +14,7 @@ load_dotenv(pathlib.Path(__file__).resolve().parent / '.env')
 # 서버 주소 기본값 (비밀값이 아니므로 .env 에서 바꿀 수 있게만 함). 계정은 실행할 때 로그인해서 받는다.
 DEFAULT_HOST = (os.environ.get('SERVICE_HOST') or 'https://eunseokchoi.pythonanywhere.com').rstrip('/')
 REQUEST_TIMEOUT = 5  # 서버 요청 제한 시간(초)
+LOGIN_TIMEOUT = 30  # 로그인은 서버의 비밀번호 검사가 느려(PythonAnywhere 에서 5~12초) 따로 길게 둔다
 
 
 def login(host, username, password):
@@ -24,7 +25,7 @@ def login(host, username, password):
     """
     host = host.rstrip('/')
     res = requests.post(host + '/api-token-auth/', {'username': username, 'password': password},
-                        timeout=REQUEST_TIMEOUT)
+                        timeout=LOGIN_TIMEOUT)
     res.raise_for_status()
     body = res.json()
     return {'host': host, 'token': body['token'], 'user_id': body['user_id'],

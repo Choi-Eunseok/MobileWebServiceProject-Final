@@ -242,7 +242,7 @@ public class MainActivity extends AppCompatActivity {
                 conn.setRequestProperty("Authorization", "Token " + token);
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(3000);
-                conn.setReadTimeout(3000);
+                conn.setReadTimeout(10000);
 
                 int responseCode = conn.getResponseCode();
                 if (responseCode == HttpURLConnection.HTTP_UNAUTHORIZED) {
@@ -273,7 +273,7 @@ public class MainActivity extends AppCompatActivity {
                             try {
                                 conn = (HttpURLConnection) new URL(imageUrl).openConnection();
                                 conn.setConnectTimeout(3000);
-                                conn.setReadTimeout(3000);
+                                conn.setReadTimeout(10000);
                                 try (InputStream imgStream = conn.getInputStream()) {
                                     imageBitmap = BitmapFactory.decodeStream(imgStream);
                                 }
@@ -367,7 +367,7 @@ public class MainActivity extends AppCompatActivity {
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(3000);
-                conn.setReadTimeout(3000);
+                conn.setReadTimeout(30000);  // 로그인은 서버의 비밀번호 검사가 느려(PythonAnywhere 에서 5~12초) 길게 둔다
 
                 JSONObject body = new JSONObject();
                 body.put("username", username);
