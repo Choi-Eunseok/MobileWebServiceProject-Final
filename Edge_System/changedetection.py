@@ -1,38 +1,70 @@
 import os
 import cv2
 import pathlib
+import getpass
 import requests
+import numpy as np
 from datetime import datetime
 from dotenv import load_dotenv
 
 # 이 파일 옆의 .env 를 읽어 환경변수로 등록한다 (.env 는 git 에 올리지 않음, 형식은 .env.example 참고)
 load_dotenv(pathlib.Path(__file__).resolve().parent / '.env')
 
+# 서버 주소 기본값 (비밀값이 아니므로 .env 에서 바꿀 수 있게만 함). 계정은 실행할 때 로그인해서 받는다.
+DEFAULT_HOST = (os.environ.get('SERVICE_HOST') or 'https://eunseokchoi.pythonanywhere.com').rstrip('/')
+REQUEST_TIMEOUT = 5  # 서버 요청 제한 시간(초)
+
+
+def login(host, username, password):
+    """서버에 로그인해 토큰을 받는다. 비밀번호는 저장하지 않고 토큰도 메모리에만 둔다.
+
+    반환: {'host', 'token', 'user_id', 'username', 'is_staff'}
+    실패하면 requests.RequestException (연결 실패, 아이디/비밀번호 오류 400) 을 그대로 올린다.
+    """
+    host = host.rstrip('/')
+    res = requests.post(host + '/api-token-auth/', {'username': username, 'password': password},
+                        timeout=REQUEST_TIMEOUT)
+    res.raise_for_status()
+    body = res.json()
+    return {'host': host, 'token': body['token'], 'user_id': body['user_id'],
+            'username': body.get('username', username), 'is_staff': body.get('is_staff', False)}
+
+
+def login_from_terminal():
+    """detect.py 처럼 GUI 없이 실행할 때 터미널에서 아이디/비밀번호를 입력받아 로그인한다."""
+    username = input(f'[{DEFAULT_HOST}] 아이디: ')
+    return login(DEFAULT_HOST, username, getpass.getpass('비밀번호: '))
+
+
 class ChangeDetection:
     result_prev = []
-    # 서버 주소와 로그인 정보는 환경변수에서 읽는다 (비밀번호는 저장소에 두지 않음)
-    HOST = os.environ.get('SERVICE_HOST') or 'https://eunseokchoi.pythonanywhere.com/'
-    username = os.environ.get('EDGE_USERNAME')
-    password = os.environ.get('EDGE_PASSWORD')
+    POST_TAG = os.environ.get('POST_TAG', '')  # 게시물 제목 앞에 붙일 식별 문자열 (예: 학번 뒤 4자리)
     token = 'token'
     title = ''
     text = ''
-    
-    def __init__(self, names):
+
+    # --- F1 위험 구역 진입 판정 설정 ---
+    INTRUSION_MIN_FRAMES = 3   # 발 위치가 연속 몇 프레임 구역 안이어야 진입으로 판단할지 (한 프레임 오검출 무시)
+    ZONE_EXIT_FRAMES = 15      # 연속 몇 프레임 구역 밖이어야 진입 상태를 풀지 (검출이 잠깐 끊겨도 중복 게시 방지)
+    DEFAULT_QUAD = [[0.3, 0.55], [0.7, 0.55], [0.85, 0.95], [0.15, 0.95]]  # 처음 지정할 때 보여줄 사각형
+
+    def __init__(self, names, session=None, log=print):
+        """session: login() 결과 (없으면 터미널에서 로그인), log: 메시지를 출력할 함수 (GUI 는 로그 창으로 보냄)"""
         self.result_prev = [0 for i in range(len(names))]
+        self.log = log
 
-        if not self.username or not self.password:
-            raise RuntimeError('환경변수 EDGE_USERNAME, EDGE_PASSWORD 를 설정하세요.')
+        session = session or login_from_terminal()
+        self.HOST = session['host']
+        self.token = session['token'] # 토큰 저장
+        self.user_id = session['user_id'] # Post.author 지정용
 
-        res =requests.post(self.HOST + '/api-token-auth/', {
-            'username': self.username,
-            'password': self.password,
-        })
-        res.raise_for_status()
-        login = res.json()
-        self.token = login['token'] # 토큰 저장
-        self.user_id = login['user_id'] # Post.author 지정용
-        print(self.token)
+        # F1 위험 구역 상태
+        self.zone = []             # 꼭짓점 [[x, y], ...] (이미지 크기에 대한 비율 0~1)
+        self.zone_alerted = False  # 진입 게시를 이미 보냈는지 (구역을 벗어나야 다시 게시)
+        self.in_frames = 0
+        self.out_frames = 0
+        self.paused = False        # 관리자가 구역을 편집하는 동안 판정을 멈춘다
+        self.load_zone()
 
     def add(self, names, detected_current, save_dir, image):
         self.title = ''
@@ -47,11 +79,105 @@ class ChangeDetection:
             i += 1
 
         self.result_prev = detected_current[:] # 객체 검출 상태 저장
-        
-        if change_flag==1:
-            self.send(save_dir, image)
 
-    def send(self, save_dir, image):
+        if change_flag==1:
+            self.send(save_dir, image, self.title, self.text)
+
+    # ---------- F1 위험 구역: 서버에서 받기 / 저장 ----------
+
+    def load_zone(self):
+        """F1: 시작할 때 서버에 저장된 위험 구역을 받아온다. 실패하면 구역 없이 시작한다."""
+        try:
+            res = requests.get(self.HOST + '/api/danger-zone/',
+                               headers={'Authorization': 'Token ' + self.token},
+                               timeout=REQUEST_TIMEOUT)
+            res.raise_for_status()
+            self.zone = res.json().get('points', [])
+        except (requests.RequestException, ValueError) as e:
+            self.log(f'[zone] 위험 구역을 받지 못했습니다: {e}')
+            return
+        self.log(f'[zone] 위험 구역: 꼭짓점 {len(self.zone)}개' if self.zone else '[zone] 지정된 위험 구역 없음')
+
+    def save_zone(self, points):
+        """F1: 관리자가 지정한 구역을 서버에 저장한다. 성공하면 None, 실패하면 이유(문자열)를 돌려준다."""
+        try:
+            res = requests.put(self.HOST + '/api/danger-zone/', json={'points': points},
+                               headers={'Authorization': 'Token ' + self.token},
+                               timeout=REQUEST_TIMEOUT)
+        except requests.RequestException as e:
+            return f'서버에 연결할 수 없습니다: {e}'
+        if res.status_code == 403:
+            return '관리자(staff) 계정만 위험 구역을 바꿀 수 있습니다.'
+        if res.status_code != 200:
+            return f'저장 실패 ({res.status_code}): {res.text}'
+        self.zone = res.json()['points']
+        self.zone_alerted = False
+        self.in_frames = self.out_frames = 0
+        self.log(f'[zone] 위험 구역 저장: {self.zone}')
+        return None
+
+    @staticmethod
+    def is_twisted(points):
+        """마주 보는 변이 교차하는지 (서버 serializers.py 와 같은 규칙)"""
+        def cross(o, p, q):
+            return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+
+        def segments_cross(a, b, c, d):
+            return cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0
+
+        p0, p1, p2, p3 = points
+        return segments_cross(p0, p1, p2, p3) or segments_cross(p1, p2, p3, p0)
+
+    # ---------- F1 위험 구역 진입 판정 ----------
+
+    def check_zone(self, persons, save_dir, image):
+        """F1: 사람의 발 위치(박스 아래쪽 가운데)가 위험 구역 안에 들어오면 '위험 구역 진입' 게시물을 보낸다.
+
+        persons: 사람 박스 목록 [[x1, y1, x2, y2], ...] (image 픽셀 좌표)
+        image: 화면에 그릴 프레임 (구역과 발 위치를 그려서 게시 이미지에도 남긴다)
+        """
+        if self.paused or len(self.zone) != 4:
+            return  # 편집 중이거나 구역이 지정되지 않으면 판정하지 않음
+
+        h, w = image.shape[:2]
+        polygon = np.array([[x * w, y * h] for x, y in self.zone], dtype=np.int32)
+
+        feet = [(int((x1 + x2) / 2), int(y2)) for x1, y1, x2, y2 in persons]
+        feet_in = [cv2.pointPolygonTest(polygon, foot, False) >= 0 for foot in feet]
+        inside = sum(feet_in)
+
+        if inside:
+            self.in_frames += 1
+            self.out_frames = 0
+        else:
+            self.out_frames += 1
+            self.in_frames = 0
+
+        if self.zone_alerted and self.out_frames >= self.ZONE_EXIT_FRAMES:
+            self.zone_alerted = False
+
+        # 진입 상태면 빨간색, 아니면 노란색으로 구역 표시 (반투명 채우기 + 빗금 + 테두리)
+        color = (0, 0, 255) if inside else (0, 255, 255)
+        mask = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(mask, [polygon], 255)
+        stripes = np.zeros((h, w), np.uint8)
+        for k in range(-h, w, 20):
+            cv2.line(stripes, (k, h), (k + h, 0), 255, 3)
+        tinted = cv2.addWeighted(image, 0.7, np.full_like(image, color), 0.3, 0)
+        image[mask > 0] = tinted[mask > 0]
+        image[(mask > 0) & (stripes > 0)] = color
+        cv2.polylines(image, [polygon], True, color, 2)
+        for foot, is_in in zip(feet, feet_in):  # 발 위치는 구역 위에 그려서 가려지지 않게
+            cv2.circle(image, foot, 8, (255, 255, 255), -1)
+            cv2.circle(image, foot, 6, (0, 0, 255) if is_in else (0, 255, 0), -1)
+
+        if not self.zone_alerted and self.in_frames >= self.INTRUSION_MIN_FRAMES:
+            self.zone_alerted = True
+            self.log(f'[zone] 위험 구역 진입: {inside}명')
+            self.send(save_dir, image, '위험 구역 진입',
+                      f'위험 구역 안에 사람 {inside}명이 감지되었습니다.', kind='intrusion')
+
+    def send(self, save_dir, image, title, text, kind='detect'):
         now = datetime.now()
         now.isoformat()
 
@@ -66,15 +192,21 @@ class ChangeDetection:
 
         # 인증이 필요한 요청에 아래의 headers를 붙임
         headers = {'Authorization' : 'Token ' + self.token, 'Accept' : 'application/json'}
-        
+
         # Post Create
         data = {
             'author' : self.user_id,
-            'title' : self.title,
-            'text' : self.text,
+            'title' : f'[{self.POST_TAG}] {title}' if self.POST_TAG else title,
+            'text' : text,
+            'kind' : kind,
             'created_date' : now,
             'published_date' : now
         }
-        file = {'image' : open(full_path,'rb')}
-        res = requests.post(self.HOST + '/api_root/Post/', data=data, files=file, headers=headers)
-        print(res)
+        try:
+            with open(full_path, 'rb') as f:
+                res = requests.post(self.HOST + '/api_root/Post/', data=data, files={'image': f},
+                                    headers=headers, timeout=REQUEST_TIMEOUT)
+            self.log(f'[send] {title} 게시 ({res.status_code})')
+        except requests.RequestException as e:
+            # 통신 실패로 검출이 멈추지 않도록 기록만 남기고 계속 진행 (이미지는 로컬에 저장됨)
+            self.log(f'[send] 게시 실패, 로컬 저장만 함 {full_path}: {e}')

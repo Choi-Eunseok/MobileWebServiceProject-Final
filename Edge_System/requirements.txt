@@ -42,6 +42,7 @@ setuptools>=70.0.0 # Snyk vulnerability fix
 
 # Extras ----------------------------------------------------------------------
 python-dotenv  # changedetection.py 에서 .env 읽기
+PySide6>=6.5  # edge_app.py GUI (로그인, 실시간 화면, 위험 구역 편집)
 # ipython  # interactive notebook
 # mss  # screenshots
 # albumentations>=1.0.3
