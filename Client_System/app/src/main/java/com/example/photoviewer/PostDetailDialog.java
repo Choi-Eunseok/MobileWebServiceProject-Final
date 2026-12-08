@@ -17,8 +17,7 @@ public class PostDetailDialog {
         ((ImageView) view.findViewById(R.id.image_detail)).setImageBitmap(post.image);
         ((TextView) view.findViewById(R.id.text_detail_title)).setText(post.title);
         ((TextView) view.findViewById(R.id.text_detail_text)).setText(post.text);
-        view.findViewById(R.id.text_detail_kind)
-                .setVisibility(post.isIntrusion() ? View.VISIBLE : View.GONE);   // F1
+        post.showKind(view.findViewById(R.id.text_detail_kind));   // F1, F2
 
         dialog = new AlertDialog.Builder(context)
                 .setView(view)

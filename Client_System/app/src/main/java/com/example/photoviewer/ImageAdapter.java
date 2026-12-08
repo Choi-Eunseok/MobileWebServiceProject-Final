@@ -33,7 +33,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
         // 해당 위치의 게시물을 뷰에 설정
         PostItem post = postList.get(position);
         holder.imageView.setImageBitmap(post.image);
-        holder.kindView.setVisibility(post.isIntrusion() ? View.VISIBLE : View.GONE);   // F1
+        post.showKind(holder.kindView);   // F1, F2
         holder.itemView.setOnClickListener(v -> listener.onItemClick(post));
     }
 
@@ -48,7 +48,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
         public ImageViewHolder(View itemView) {
             super(itemView);
             imageView = itemView.findViewById(R.id.imageViewItem); // item_image.xml에 있는 ImageView
-            kindView = itemView.findViewById(R.id.text_item_kind);  // 위험 구역 진입 표시
+            kindView = itemView.findViewById(R.id.text_item_kind);  // 게시물 종류 표시
         }
     }
 }

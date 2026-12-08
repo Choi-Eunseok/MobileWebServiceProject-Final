@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">PhotoViewer</string>
     <string name="kind_intrusion">⚠ 위험 구역 진입</string>
+    <string name="kind_camera_moved">📷 카메라 이동</string>
 </resources>
