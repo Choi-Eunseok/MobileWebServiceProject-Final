@@ -5,6 +5,18 @@
     android:orientation="vertical"
     android:padding="8dp">
 
+    <!-- F1: 위험 구역 진입 게시물이면 빨간 표시 -->
+    <TextView
+        android:id="@+id/text_item_kind"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/intrusion"
+        android:padding="6dp"
+        android:text="@string/kind_intrusion"
+        android:textColor="@color/white"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <ImageView
         android:id="@+id/imageViewItem"
         android:layout_width="match_parent"

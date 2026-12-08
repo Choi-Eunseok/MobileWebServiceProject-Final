@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">PhotoViewer</string>
+    <string name="kind_intrusion">⚠ 위험 구역 진입</string>
 </resources>

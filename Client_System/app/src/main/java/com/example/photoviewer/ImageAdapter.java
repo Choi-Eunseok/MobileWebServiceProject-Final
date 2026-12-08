@@ -4,6 +4,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 import java.util.List;
 
@@ -32,6 +33,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
         // 해당 위치의 게시물을 뷰에 설정
         PostItem post = postList.get(position);
         holder.imageView.setImageBitmap(post.image);
+        holder.kindView.setVisibility(post.isIntrusion() ? View.VISIBLE : View.GONE);   // F1
         holder.itemView.setOnClickListener(v -> listener.onItemClick(post));
     }
 
@@ -42,9 +44,11 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
 
     public static class ImageViewHolder extends RecyclerView.ViewHolder {
         ImageView imageView;
+        TextView kindView;
         public ImageViewHolder(View itemView) {
             super(itemView);
             imageView = itemView.findViewById(R.id.imageViewItem); // item_image.xml에 있는 ImageView
+            kindView = itemView.findViewById(R.id.text_item_kind);  // 위험 구역 진입 표시
         }
     }
 }
