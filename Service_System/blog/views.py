@@ -22,13 +22,13 @@ class LoginToken(ObtainAuthToken):
                          'is_staff': user.is_staff})
 
 class blogImage(viewsets.ModelViewSet):
-    queryset = Post.objects.all()
+    queryset = Post.objects.order_by('-pk')  # 최신 게시물이 위로 (앱 목록이 이 순서를 그대로 씀)
     serializer_class = PostSerializer
 
 def post_list(request):
     posts = Post.objects.filter(
         published_date__lte=timezone.now()
-    ).order_by('published_date')
+    ).order_by('-published_date')  # 최신 게시물이 위로
     return render(request, 'blog/post_list.html', {'posts': posts})
 
 def post_detail(request, pk):

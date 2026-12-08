@@ -184,14 +184,12 @@ public class MainActivity extends AppCompatActivity {
     private void openPendingPost() {
         if (pendingPostId == -1 && pendingPostTitle == null) return;
         PostItem found = null;
+        // 목록이 최신순이므로 처음 맞는 게시물이 가장 최근 글 (알림에 id 가 없으면 제목으로 찾음)
         for (PostItem post : allPosts) {
-            if (pendingPostId != -1 && post.id == pendingPostId) {
+            boolean match = pendingPostId != -1 ? post.id == pendingPostId : post.title.equals(pendingPostTitle);
+            if (match) {
                 found = post;
                 break;
-            }
-            // 서버 응답에 id 가 없으면 제목으로 찾음 (같은 제목이면 가장 최근 글)
-            if (pendingPostTitle != null && post.title.equals(pendingPostTitle)) {
-                found = post;
             }
         }
         if (found != null) {
