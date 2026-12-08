@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
+import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONArray;
@@ -124,8 +125,12 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // 게시물 등록 푸시 알림 준비 : 채널 생성 → 권한 요청 → 토픽 구독
+    // 위험 알림 푸시 준비 : Firebase 설정 확인 → 채널 생성 → 권한 요청 → 토픽 구독
     private void setupPushNotification() {
+        if (FirebaseApp.getApps(this).isEmpty()) {   // google-services.json 없이 빌드하면 Firebase 가 없음
+            Log.d("PushMessaging", "Firebase 설정이 없어 푸시 알림을 사용하지 않습니다.");
+            return;
+        }
         PushMessagingService.createChannel(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

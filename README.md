@@ -95,6 +95,6 @@ python detect.py --source 0
 ### 3. Client System (Android)
 
 1. Android Studio에서 `Client_System` 폴더를 연다.
-2. `google-services.json`을 `Client_System/app/`에 넣는다.
+2. (선택) 푸시 알림까지 쓰려면 Firebase 콘솔에서 받은 `google-services.json`을 `Client_System/app/`에 넣는다. API 키가 들어 있어 저장소에는 올리지 않았다. 파일이 없어도 빌드되고 목록·상세·로그인은 동작하며, 푸시 알림만 꺼진다.
 3. 서버 주소는 `MainActivity.java`의 `site_url`에서 바꾼다.
-4. 에뮬레이터나 기기에서 실행하고 Django 계정으로 로그인한다.
+4. 에뮬레이터나 기기에서 실행하고 조회용 계정(일반 계정, `url.txt` 참고)으로 로그인한다. 위험 구역 편집은 Edge에서 관리자(`is_staff`) 계정으로만 가능하다.
