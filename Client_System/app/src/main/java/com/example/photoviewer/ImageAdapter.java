@@ -34,6 +34,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
         PostItem post = postList.get(position);
         holder.imageView.setImageBitmap(post.image);
         post.showKind(holder.kindView);   // F1, F2
+        holder.timeView.setText(post.time);
         holder.itemView.setOnClickListener(v -> listener.onItemClick(post));
     }
 
@@ -45,10 +46,12 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
     public static class ImageViewHolder extends RecyclerView.ViewHolder {
         ImageView imageView;
         TextView kindView;
+        TextView timeView;
         public ImageViewHolder(View itemView) {
             super(itemView);
             imageView = itemView.findViewById(R.id.imageViewItem); // item_image.xml에 있는 ImageView
             kindView = itemView.findViewById(R.id.text_item_kind);  // 게시물 종류 표시
+            timeView = itemView.findViewById(R.id.text_item_time);  // 발생 시각
         }
     }
 }

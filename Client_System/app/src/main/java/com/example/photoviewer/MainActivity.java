@@ -222,6 +222,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private class CloadImage extends AsyncTask<String, Integer, List<PostItem>> {
+        private String error = null;          // 목록을 받지 못한 이유 (화면에 표시)
+        private boolean unauthorized = false; // 토큰이 만료·삭제되어 다시 로그인해야 함
+
         @Override
         protected List<PostItem> doInBackground(String... urls) {
             List<PostItem> postList = new ArrayList<>();
@@ -237,7 +240,12 @@ public class MainActivity extends AppCompatActivity {
                 conn.setReadTimeout(3000);
 
                 int responseCode = conn.getResponseCode();
-                if (responseCode == HttpURLConnection.HTTP_OK) {
+                if (responseCode == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                    unauthorized = true;
+                    error = "로그인이 만료되었습니다. 다시 로그인하세요.";
+                } else if (responseCode != HttpURLConnection.HTTP_OK) {
+                    error = "목록을 불러오지 못했습니다. (서버 응답 " + responseCode + ")";
+                } else {
                     InputStream is = conn.getInputStream();
                     BufferedReader reader = new BufferedReader(new InputStreamReader(is));
                     StringBuilder result = new StringBuilder();
@@ -256,22 +264,35 @@ public class MainActivity extends AppCompatActivity {
                         imageUrl = post_json.getString("image");
 
                         if (!imageUrl.equals("")) {
-                            URL myImageUrl = new URL(imageUrl);
-                            conn = (HttpURLConnection) myImageUrl.openConnection();
-                            InputStream imgStream = conn.getInputStream();
-
-                            Bitmap imageBitmap = BitmapFactory.decodeStream(imgStream);
+                            Bitmap imageBitmap = null;   // 이미지 하나를 못 받아도 목록은 보여줌
+                            try {
+                                conn = (HttpURLConnection) new URL(imageUrl).openConnection();
+                                conn.setConnectTimeout(3000);
+                                conn.setReadTimeout(3000);
+                                try (InputStream imgStream = conn.getInputStream()) {
+                                    imageBitmap = BitmapFactory.decodeStream(imgStream);
+                                }
+                            } catch (IOException e) {
+                                e.printStackTrace();
+                            }
+                            // created_date "2026-12-08T17:57:56.123456+09:00" → "2026-12-08 17:57:56"
+                            String created = post_json.optString("created_date", "");
+                            String time = created.length() >= 19 ? created.substring(0, 19).replace('T', ' ') : created;
                             postList.add(new PostItem(post_json.optInt("id", -1),
                                     post_json.getString("title"),
                                     post_json.getString("text"),
                                     imageBitmap,
-                                    post_json.optString("kind", "detect"))); // 게시물 리스트에 추가
-                            imgStream.close();
+                                    post_json.optString("kind", "detect"),
+                                    time)); // 게시물 리스트에 추가
                         }
                     }
                 }
-            } catch (IOException | JSONException e) {
+            } catch (IOException e) {
                 e.printStackTrace();
+                error = "서버에 연결할 수 없습니다. 네트워크를 확인하고 아래로 당겨 다시 시도하세요.";
+            } catch (JSONException e) {
+                e.printStackTrace();
+                error = "서버 응답을 읽을 수 없습니다.";
             }
 
             return postList;
@@ -280,6 +301,14 @@ public class MainActivity extends AppCompatActivity {
         @Override
         protected void onPostExecute(List<PostItem> images) {
             swipeRefresh.setRefreshing(false);
+            if (error != null) {   // 실패하면 이전 목록은 그대로 두고 이유만 표시
+                textView.setText(error);
+                if (unauthorized) {
+                    auth.edit().clear().apply();
+                    showLogin();
+                }
+                return;
+            }
             allPosts = images;
             showPosts();
             openPendingPost();
@@ -318,6 +347,7 @@ public class MainActivity extends AppCompatActivity {
     private class LoginTask extends AsyncTask<String, Void, JSONObject> {
         private final String username;
         private final String password;
+        private boolean connectionFailed = false;   // 서버에 연결하지 못함 (아이디·비밀번호 오류와 구분)
 
         LoginTask(String username, String password) {
             this.username = username;
@@ -349,7 +379,10 @@ public class MainActivity extends AppCompatActivity {
                     reader.close();
                     return new JSONObject(result.toString());
                 }
-            } catch (IOException | JSONException e) {
+            } catch (IOException e) {
+                e.printStackTrace();
+                connectionFailed = true;
+            } catch (JSONException e) {
                 e.printStackTrace();
             }
             return null;
@@ -358,7 +391,9 @@ public class MainActivity extends AppCompatActivity {
         @Override
         protected void onPostExecute(JSONObject json) {
             if (json == null) {
-                Toast.makeText(getApplicationContext(), "로그인 실패", Toast.LENGTH_LONG).show();
+                Toast.makeText(getApplicationContext(),
+                        connectionFailed ? "서버에 연결할 수 없습니다. 네트워크를 확인하세요." : "로그인 실패",
+                        Toast.LENGTH_LONG).show();
                 return;
             }
             try {

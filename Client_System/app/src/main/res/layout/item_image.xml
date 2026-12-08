@@ -20,4 +20,13 @@
         android:layout_width="match_parent"
         android:layout_height="200dp"
         android:scaleType="centerCrop" />
+
+    <!-- 발생 시각 -->
+    <TextView
+        android:id="@+id/text_item_time"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="4dp"
+        android:textColor="@android:color/darker_gray"
+        android:textSize="13sp" />
 </LinearLayout>

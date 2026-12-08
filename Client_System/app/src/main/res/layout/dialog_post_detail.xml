@@ -35,6 +35,15 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
+        <!-- 발생 시각 -->
+        <TextView
+            android:id="@+id/text_detail_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:textColor="@android:color/darker_gray"
+            android:textSize="14sp" />
+
         <TextView
             android:id="@+id/text_detail_text"
             android:layout_width="match_parent"
