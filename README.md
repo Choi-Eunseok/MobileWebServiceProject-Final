@@ -24,11 +24,12 @@ Mobile/WebService Project FinalTerm
 | Service | `DJANGO_SECRET_KEY` | O | Django 비밀 키. 없으면 서버가 시작되지 않음 |
 | Service | `FCM_CREDENTIALS` | | Firebase 서비스 계정 키(JSON) 경로. 없으면 `Service_System/*firebase-adminsdk*.json`을 찾음 |
 | Service | `FCM_ENABLED` | | `0`이면 푸시 알림을 보내지 않음 (기본 `1`) |
-| Edge | `EDGE_USERNAME` | O | 게시에 사용할 Django 계정 |
-| Edge | `EDGE_PASSWORD` | O | 위 계정의 비밀번호 |
-| Edge | `SERVICE_HOST` | | 서버 주소 (기본 `https://eunseokchoi.pythonanywhere.com/`) |
+| Edge | `SERVICE_HOST` | | 서버 주소 기본값 (기본 `https://eunseokchoi.pythonanywhere.com`, 로그인 화면에서 바꿀 수 있음) |
+| Edge | `POST_TAG` | | 게시물 제목 앞에 붙일 식별 문자열 (예: 학번 뒤 4자리) |
 
-Edge는 `Edge_System/.env` 파일에서 자동으로 읽는다 (`.env.example` 참고).
+Service와 Edge 모두 각 폴더의 `.env` 파일에서 자동으로 읽는다 (`Service_System/.env.example`, `Edge_System/.env.example` 참고).
+`.env`는 `.gitignore`에 들어 있어 저장소에 올라가지 않는다.
+Edge 계정 정보는 저장하지 않고 실행할 때 로그인한다 (토큰은 메모리에만 두고 종료하면 버림).
 Client는 Firebase 콘솔에서 받은 `google-services.json`을 `Client_System/app/`에 넣어야 빌드된다.
 
 ## 실행 방법
@@ -40,7 +41,7 @@ cd Service_System
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-export DJANGO_SECRET_KEY='<비밀 키>'
+cp .env.example .env   # DJANGO_SECRET_KEY 입력
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
@@ -52,7 +53,7 @@ python manage.py runserver
 python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"
 ```
 
-PythonAnywhere에서는 Web 탭의 WSGI 설정 파일에서 settings를 불러오기 전에 `os.environ['DJANGO_SECRET_KEY'] = '...'`를 설정한다.
+PythonAnywhere에서도 서버의 `Service_System/.env`에 같은 형식으로 적으면 웹 서버(WSGI)와 `manage.py` 명령이 모두 읽는다. 수정 후 Web 탭에서 Reload 한다.
 
 주요 주소
 
@@ -60,8 +61,9 @@ PythonAnywhere에서는 Web 탭의 WSGI 설정 파일에서 settings를 불러�
 |---|---|
 | `/` | 게시물 목록 (웹) |
 | `/admin/` | 관리자 |
-| `/api-token-auth/` | POST `username`, `password` → `token`, `user_id` |
+| `/api-token-auth/` | POST `username`, `password` → `token`, `user_id`, `username`, `is_staff` |
 | `/api_root/Post/` | 게시물 목록 조회(GET), 게시(POST), 헤더 `Authorization: Token <token>` |
+| `/api/danger-zone/` | 위험 구역 조회(GET, 로그인), 저장(PUT, 관리자 `is_staff`) |
 
 ### 2. Edge System (YOLOv5)
 
@@ -70,11 +72,24 @@ cd Edge_System
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # EDGE_USERNAME, EDGE_PASSWORD 입력
-python detect.py --source 0
+cp .env.example .env   # 필요하면 SERVICE_HOST, POST_TAG 입력
+python edge_app.py
 ```
 
-`--source 0`은 웹캠. 객체가 새로 나타나면 이미지를 `runs/detect/.../detected/`에 저장하고 서버에 게시한다.
+`edge_app.py` (GUI)
+
+1. 로그인 화면에서 서버 주소, 아이디, 비밀번호를 입력한다.
+2. [감지 시작]: 카메라 소스(`0` = 웹캠)의 실시간 화면에서 YOLOv5로 검출한다.
+   - 객체가 새로 나타나면 게시한다 (기존 change detection).
+   - 사람의 발 위치(박스 아래쪽 가운데)가 위험 구역 안에 3프레임 연속 있으면 "위험 구역 진입" 게시물을 올린다.
+   - 게시한 이미지는 `runs/edge_app/detected/`에도 저장한다.
+3. [구역 편집] (관리자 계정만): 실시간 화면 위의 꼭짓점 4개를 끌어 바닥 영역에 맞추고 [저장]한다. 편집하는 동안에는 진입 판정을 멈춘다. 변이 교차하면 저장하지 않는다.
+
+GUI 없이 기본 change detection만 실행할 때 (아이디/비밀번호를 터미널에서 입력):
+
+```bash
+python detect.py --source 0
+```
 
 ### 3. Client System (Android)
 
