@@ -41,6 +41,7 @@ setuptools>=70.0.0 # Snyk vulnerability fix
 # tritonclient[all]~=2.24.0
 
 # Extras ----------------------------------------------------------------------
+python-dotenv  # changedetection.py 에서 .env 읽기
 # ipython  # interactive notebook
 # mss  # screenshots
 # albumentations>=1.0.3

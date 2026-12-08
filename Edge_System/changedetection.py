@@ -3,12 +3,17 @@ import cv2
 import pathlib
 import requests
 from datetime import datetime
+from dotenv import load_dotenv
+
+# 이 파일 옆의 .env 를 읽어 환경변수로 등록한다 (.env 는 git 에 올리지 않음, 형식은 .env.example 참고)
+load_dotenv(pathlib.Path(__file__).resolve().parent / '.env')
 
 class ChangeDetection:
     result_prev = []
-    HOST = 'https://eunseokchoi.pythonanywhere.com/'
-    username = 'admin'
-    password = 'password'
+    # 서버 주소와 로그인 정보는 환경변수에서 읽는다 (비밀번호는 저장소에 두지 않음)
+    HOST = os.environ.get('SERVICE_HOST') or 'https://eunseokchoi.pythonanywhere.com/'
+    username = os.environ.get('EDGE_USERNAME')
+    password = os.environ.get('EDGE_PASSWORD')
     token = 'token'
     title = ''
     text = ''
@@ -16,7 +21,10 @@ class ChangeDetection:
     def __init__(self, names):
         self.result_prev = [0 for i in range(len(names))]
 
-        res = requests.post(self.HOST + '/api-token-auth/', {
+        if not self.username or not self.password:
+            raise RuntimeError('환경변수 EDGE_USERNAME, EDGE_PASSWORD 를 설정하세요.')
+
+        res =requests.post(self.HOST + '/api-token-auth/', {
             'username': self.username,
             'password': self.password,
         })
